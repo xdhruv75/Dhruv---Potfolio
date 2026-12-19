@@ -47,14 +47,6 @@
     let height = 0;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    function getThemeColors() {
-      const isDark = document.documentElement.dataset.theme === 'dark';
-      return {
-        first: isDark ? '#f1f5f9' : '#0f172a',
-        second: isDark ? '#60a5fa' : '#2563eb',
-      };
-    }
-
     function drawFrame() {
       ctx.clearRect(0, 0, width, height);
       const radius = 56;
@@ -145,7 +137,6 @@
       // Integer grid step & proportional dot radius for a crisp, uniform dot-matrix look
       const step = fontSize >= 60 ? 4 : 3;
       const dotRadius = step === 4 ? 1.32 : 1.02;
-      const colors = getThemeColors();
       const nextParticles = [];
 
       for (let y = 0; y < height; y += step) {
@@ -163,8 +154,7 @@
               vx: 0,
               vy: 0,
               size: dotRadius,
-              isSecond,
-              color: isSecond ? colors.second : colors.first,
+              color: isSecond ? '#2563eb' : '#0f172a',
             });
           }
         }
@@ -172,15 +162,6 @@
       particles = nextParticles;
       needsRender = true;
       fallback.classList.add('is-hidden');
-      drawFrame();
-    }
-
-    function updateParticleTheme() {
-      const colors = getThemeColors();
-      for (const p of particles) {
-        p.color = p.isSecond ? colors.second : colors.first;
-      }
-      needsRender = true;
       drawFrame();
     }
 
@@ -273,7 +254,6 @@
       buildParticles();
     }
     requestAnimationFrame(tick);
-    return updateParticleTheme;
   }
 
   // 3. Scroll-Driven 3D Wheel (#practice) & Closing Waves (#next) in Unified Smooth Loop
@@ -399,97 +379,7 @@
     });
   }
 
-  // 5. Animated Dark / Light Theme Toggle (Organic Ink-Bleed View Transition)
-  function initThemeToggle(onThemeChange) {
-    const toggleBtn = document.getElementById('theme-toggle');
-    const inkGroup = document.getElementById('theme-ink-group');
-    if (!toggleBtn) return;
-
-    let isTransitioning = false;
-
-    function syncButton(theme) {
-      const isDark = theme === 'dark';
-      toggleBtn.setAttribute('aria-pressed', String(isDark));
-      toggleBtn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
-    }
-
-    function applyTheme(theme) {
-      if (theme === 'dark') {
-        document.documentElement.dataset.theme = 'dark';
-      } else {
-        delete document.documentElement.dataset.theme;
-      }
-      try {
-        localStorage.setItem('dhruv_theme', theme);
-      } catch (e) {}
-      syncButton(theme);
-      if (onThemeChange) onThemeChange();
-    }
-
-    // Sync initial state from <head> script
-    const initialTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-    syncButton(initialTheme);
-
-    toggleBtn.addEventListener('click', () => {
-      if (isTransitioning) return;
-      const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-      const next = current === 'dark' ? 'light' : 'dark';
-
-      if (!document.startViewTransition || !inkGroup || prefersReducedMotion) {
-        applyTheme(next);
-        return;
-      }
-
-      isTransitioning = true;
-      const rect = toggleBtn.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-
-      const maxDist = Math.hypot(
-        Math.max(cx, window.innerWidth - cx),
-        Math.max(cy, window.innerHeight - cy)
-      );
-      // Base ink blot radius is ~100, inner valleys ~82, so scale to cover farthest corner cleanly
-      const maxScale = (maxDist / 78) * 1.15;
-
-      inkGroup.setAttribute('transform', `translate(${cx}, ${cy}) scale(0.01)`);
-
-      const transition = document.startViewTransition(() => {
-        applyTheme(next);
-      });
-
-      transition.ready
-        .then(() => {
-          const duration = 1000;
-          const start = performance.now();
-
-          function step(now) {
-            const t = Math.min(1, (now - start) / duration);
-            // Smooth ink-bleed ease-in-out cubic
-            const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-            const scale = 0.02 + eased * maxScale;
-            const angle = (1 - eased) * -14;
-            inkGroup.setAttribute(
-              'transform',
-              `translate(${cx}, ${cy}) rotate(${angle.toFixed(2)}) scale(${scale.toFixed(3)})`
-            );
-
-            if (t < 1) {
-              requestAnimationFrame(step);
-            }
-          }
-          requestAnimationFrame(step);
-        })
-        .catch(() => {});
-
-      transition.finished.finally(() => {
-        isTransitioning = false;
-      });
-    });
-  }
-
-  const updateParticleTheme = initParticleName();
+  initParticleName();
   initScrollScenes();
   initFilters();
-  initThemeToggle(updateParticleTheme);
 })();
