@@ -41,6 +41,8 @@
 
     let particles = [];
     let pointer = { x: -9999, y: -9999, active: false };
+    let touchReleaseTimer = null;
+    let needsRender = true;
     let width = 0;
     let height = 0;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -112,6 +114,7 @@
         }
       }
       particles = nextParticles;
+      needsRender = true;
       fallback.classList.add('is-hidden');
     }
 
@@ -122,71 +125,118 @@
         p.vx += Math.cos(angle) * speed;
         p.vy += Math.sin(angle) * speed;
       }
+      needsRender = true;
+    }
+
+    function applyTapImpulse(tx, ty) {
+      const radius = 64;
+      for (const p of particles) {
+        const dx = p.x - tx;
+        const dy = p.y - ty;
+        const dist = Math.hypot(dx, dy);
+        if (dist < radius && dist > 0.01) {
+          const force = ((radius - dist) / radius) * 7.5;
+          p.vx += (dx / dist) * force;
+          p.vy += (dy / dist) * force;
+        }
+      }
+      needsRender = true;
     }
 
     function tick() {
-      ctx.clearRect(0, 0, width, height);
-      const radius = 56;
+      if (needsRender || pointer.active) {
+        ctx.clearRect(0, 0, width, height);
+        const radius = 56;
+        let moving = false;
 
-      for (const p of particles) {
-        if (pointer.active) {
-          const dx = p.x - pointer.x;
-          const dy = p.y - pointer.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < radius && dist > 0.01) {
-            const force = ((radius - dist) / radius) * 3.6;
-            p.vx += (dx / dist) * force;
-            p.vy += (dy / dist) * force;
+        for (const p of particles) {
+          if (pointer.active) {
+            const dx = p.x - pointer.x;
+            const dy = p.y - pointer.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < radius && dist > 0.01) {
+              const force = ((radius - dist) / radius) * 3.6;
+              p.vx += (dx / dist) * force;
+              p.vy += (dy / dist) * force;
+            }
           }
-        }
 
-        // Spring return & snap cleanly to exact grid coordinate when settled
-        p.vx += (p.ox - p.x) * 0.12;
-        p.vy += (p.oy - p.y) * 0.12;
-        p.vx *= 0.82;
-        p.vy *= 0.82;
-        p.x += p.vx;
-        p.y += p.vy;
+          // Spring return & snap cleanly to exact grid coordinate when settled
+          p.vx += (p.ox - p.x) * 0.12;
+          p.vy += (p.oy - p.y) * 0.12;
+          p.vx *= 0.82;
+          p.vy *= 0.82;
+          p.x += p.vx;
+          p.y += p.vy;
 
-        if (Math.abs(p.ox - p.x) < 0.04 && Math.abs(p.vx) < 0.04) {
-          p.x = p.ox;
-          p.vx = 0;
-        }
-        if (Math.abs(p.oy - p.y) < 0.04 && Math.abs(p.vy) < 0.04) {
-          p.y = p.oy;
-          p.vy = 0;
-        }
+          if (Math.abs(p.ox - p.x) < 0.04 && Math.abs(p.vx) < 0.04) {
+            p.x = p.ox;
+            p.vx = 0;
+          } else {
+            moving = true;
+          }
+          if (Math.abs(p.oy - p.y) < 0.04 && Math.abs(p.vy) < 0.04) {
+            p.y = p.oy;
+            p.vy = 0;
+          } else {
+            moving = true;
+          }
 
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        needsRender = moving || pointer.active;
       }
       requestAnimationFrame(tick);
     }
 
     canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
       const rect = canvas.getBoundingClientRect();
       pointer.x = e.clientX - rect.left;
       pointer.y = e.clientY - rect.top;
       pointer.active = true;
+      needsRender = true;
     });
 
-    canvas.addEventListener('pointerleave', () => {
+    canvas.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'touch') return;
       pointer.active = false;
     });
 
     canvas.addEventListener('touchstart', (e) => {
       if (!e.touches || !e.touches[0]) return;
+      clearTimeout(touchReleaseTimer);
+      const rect = canvas.getBoundingClientRect();
+      const tx = e.touches[0].clientX - rect.left;
+      const ty = e.touches[0].clientY - rect.top;
+      pointer.x = tx;
+      pointer.y = ty;
+      pointer.active = true;
+      applyTapImpulse(tx, ty);
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (!e.touches || !e.touches[0]) return;
+      clearTimeout(touchReleaseTimer);
       const rect = canvas.getBoundingClientRect();
       pointer.x = e.touches[0].clientX - rect.left;
       pointer.y = e.touches[0].clientY - rect.top;
       pointer.active = true;
+      needsRender = true;
     }, { passive: true });
 
-    canvas.addEventListener('touchend', () => {
-      pointer.active = false;
-    }, { passive: true });
+    function endTouch() {
+      clearTimeout(touchReleaseTimer);
+      touchReleaseTimer = setTimeout(() => {
+        pointer.active = false;
+      }, 140);
+    }
+
+    canvas.addEventListener('touchend', endTouch, { passive: true });
+    canvas.addEventListener('touchcancel', endTouch, { passive: true });
 
     if (scatterBtn) {
       scatterBtn.addEventListener('click', scatterParticles);
