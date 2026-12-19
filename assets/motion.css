@@ -1,0 +1,59 @@
+/* Micro-interactions & Reduced Motion Support */
+
+.btn-primary,
+.nav-cta,
+.filter-pill,
+.skill-tile,
+.sketch-card,
+.m-arrow {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 150ms ease,
+              border-color 150ms ease,
+              box-shadow 150ms ease;
+}
+
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: color-mix(in oklab, var(--action) 86%, #000);
+    transform: translateY(-2px);
+  }
+
+  .nav-cta:hover {
+    background: color-mix(in oklab, var(--ink) 86%, #fff);
+    transform: translateY(-1px);
+  }
+
+  .filter-pill:not(.is-active):hover {
+    border-color: var(--ink);
+  }
+
+  .skill-tile:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(36, 40, 36, 0.06);
+  }
+
+  .sketch-card:hover {
+    transform: translate(var(--note-x, 0px), calc(var(--note-y, 0px) - 4px)) rotate(var(--note-r, 0deg));
+  }
+
+  a:hover .m-arrow,
+  button:hover .m-arrow {
+    transform: translateX(3px);
+  }
+}
+
+.btn-primary:active,
+.nav-cta:active,
+.filter-pill:active,
+.skill-tile--interactive:active {
+  transform: translateY(0) scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
