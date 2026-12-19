@@ -47,6 +47,60 @@
     let height = 0;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+    function getThemeColors() {
+      const isDark = document.documentElement.dataset.theme === 'dark';
+      return {
+        first: isDark ? '#f1f5f9' : '#0f172a',
+        second: isDark ? '#60a5fa' : '#2563eb',
+      };
+    }
+
+    function drawFrame() {
+      ctx.clearRect(0, 0, width, height);
+      const radius = 56;
+      let moving = false;
+
+      for (const p of particles) {
+        if (pointer.active) {
+          const dx = p.x - pointer.x;
+          const dy = p.y - pointer.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < radius && dist > 0.01) {
+            const force = ((radius - dist) / radius) * 3.6;
+            p.vx += (dx / dist) * force;
+            p.vy += (dy / dist) * force;
+          }
+        }
+
+        // Spring return & snap cleanly to exact grid coordinate when settled
+        p.vx += (p.ox - p.x) * 0.12;
+        p.vy += (p.oy - p.y) * 0.12;
+        p.vx *= 0.82;
+        p.vy *= 0.82;
+        p.x += p.vx;
+        p.y += p.vy;
+
+        if (Math.abs(p.ox - p.x) < 0.04 && Math.abs(p.vx) < 0.04) {
+          p.x = p.ox;
+          p.vx = 0;
+        } else {
+          moving = true;
+        }
+        if (Math.abs(p.oy - p.y) < 0.04 && Math.abs(p.vy) < 0.04) {
+          p.y = p.oy;
+          p.vy = 0;
+        } else {
+          moving = true;
+        }
+
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      needsRender = moving || pointer.active;
+    }
+
     function buildParticles() {
       const rect = canvas.getBoundingClientRect();
       width = Math.max(260, Math.floor(rect.width));
@@ -91,6 +145,7 @@
       // Integer grid step & proportional dot radius for a crisp, uniform dot-matrix look
       const step = fontSize >= 60 ? 4 : 3;
       const dotRadius = step === 4 ? 1.32 : 1.02;
+      const colors = getThemeColors();
       const nextParticles = [];
 
       for (let y = 0; y < height; y += step) {
@@ -99,7 +154,7 @@
           const alpha = img[idx + 3];
           if (alpha > 115) {
             const b = img[idx + 2];
-            const color = b > 140 ? '#2563eb' : '#0f172a';
+            const isSecond = b > 140;
             nextParticles.push({
               ox: x,
               oy: y,
@@ -108,7 +163,8 @@
               vx: 0,
               vy: 0,
               size: dotRadius,
-              color,
+              isSecond,
+              color: isSecond ? colors.second : colors.first,
             });
           }
         }
@@ -116,6 +172,16 @@
       particles = nextParticles;
       needsRender = true;
       fallback.classList.add('is-hidden');
+      drawFrame();
+    }
+
+    function updateParticleTheme() {
+      const colors = getThemeColors();
+      for (const p of particles) {
+        p.color = p.isSecond ? colors.second : colors.first;
+      }
+      needsRender = true;
+      drawFrame();
     }
 
     function scatterParticles() {
@@ -145,49 +211,7 @@
 
     function tick() {
       if (needsRender || pointer.active) {
-        ctx.clearRect(0, 0, width, height);
-        const radius = 56;
-        let moving = false;
-
-        for (const p of particles) {
-          if (pointer.active) {
-            const dx = p.x - pointer.x;
-            const dy = p.y - pointer.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < radius && dist > 0.01) {
-              const force = ((radius - dist) / radius) * 3.6;
-              p.vx += (dx / dist) * force;
-              p.vy += (dy / dist) * force;
-            }
-          }
-
-          // Spring return & snap cleanly to exact grid coordinate when settled
-          p.vx += (p.ox - p.x) * 0.12;
-          p.vy += (p.oy - p.y) * 0.12;
-          p.vx *= 0.82;
-          p.vy *= 0.82;
-          p.x += p.vx;
-          p.y += p.vy;
-
-          if (Math.abs(p.ox - p.x) < 0.04 && Math.abs(p.vx) < 0.04) {
-            p.x = p.ox;
-            p.vx = 0;
-          } else {
-            moving = true;
-          }
-          if (Math.abs(p.oy - p.y) < 0.04 && Math.abs(p.vy) < 0.04) {
-            p.y = p.oy;
-            p.vy = 0;
-          } else {
-            moving = true;
-          }
-
-          ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        needsRender = moving || pointer.active;
+        drawFrame();
       }
       requestAnimationFrame(tick);
     }
@@ -249,6 +273,7 @@
       buildParticles();
     }
     requestAnimationFrame(tick);
+    return updateParticleTheme;
   }
 
   // 3. Scroll-Driven 3D Wheel (#practice) & Closing Waves (#next) in Unified Smooth Loop
@@ -374,7 +399,97 @@
     });
   }
 
-  initParticleName();
+  // 5. Animated Dark / Light Theme Toggle (Organic Ink-Bleed View Transition)
+  function initThemeToggle(onThemeChange) {
+    const toggleBtn = document.getElementById('theme-toggle');
+    const inkGroup = document.getElementById('theme-ink-group');
+    if (!toggleBtn) return;
+
+    let isTransitioning = false;
+
+    function syncButton(theme) {
+      const isDark = theme === 'dark';
+      toggleBtn.setAttribute('aria-pressed', String(isDark));
+      toggleBtn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'dark') {
+        document.documentElement.dataset.theme = 'dark';
+      } else {
+        delete document.documentElement.dataset.theme;
+      }
+      try {
+        localStorage.setItem('dhruv_theme', theme);
+      } catch (e) {}
+      syncButton(theme);
+      if (onThemeChange) onThemeChange();
+    }
+
+    // Sync initial state from <head> script
+    const initialTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    syncButton(initialTheme);
+
+    toggleBtn.addEventListener('click', () => {
+      if (isTransitioning) return;
+      const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+      const next = current === 'dark' ? 'light' : 'dark';
+
+      if (!document.startViewTransition || !inkGroup || prefersReducedMotion) {
+        applyTheme(next);
+        return;
+      }
+
+      isTransitioning = true;
+      const rect = toggleBtn.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+
+      const maxDist = Math.hypot(
+        Math.max(cx, window.innerWidth - cx),
+        Math.max(cy, window.innerHeight - cy)
+      );
+      // Base ink blot radius is ~100, inner valleys ~82, so scale to cover farthest corner cleanly
+      const maxScale = (maxDist / 78) * 1.15;
+
+      inkGroup.setAttribute('transform', `translate(${cx}, ${cy}) scale(0.01)`);
+
+      const transition = document.startViewTransition(() => {
+        applyTheme(next);
+      });
+
+      transition.ready
+        .then(() => {
+          const duration = 1000;
+          const start = performance.now();
+
+          function step(now) {
+            const t = Math.min(1, (now - start) / duration);
+            // Smooth ink-bleed ease-in-out cubic
+            const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            const scale = 0.02 + eased * maxScale;
+            const angle = (1 - eased) * -14;
+            inkGroup.setAttribute(
+              'transform',
+              `translate(${cx}, ${cy}) rotate(${angle.toFixed(2)}) scale(${scale.toFixed(3)})`
+            );
+
+            if (t < 1) {
+              requestAnimationFrame(step);
+            }
+          }
+          requestAnimationFrame(step);
+        })
+        .catch(() => {});
+
+      transition.finished.finally(() => {
+        isTransitioning = false;
+      });
+    });
+  }
+
+  const updateParticleTheme = initParticleName();
   initScrollScenes();
   initFilters();
+  initThemeToggle(updateParticleTheme);
 })();
