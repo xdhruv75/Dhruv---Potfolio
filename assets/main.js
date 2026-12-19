@@ -49,8 +49,8 @@
       const rect = canvas.getBoundingClientRect();
       width = Math.max(260, Math.floor(rect.width));
       height = Math.max(76, Math.floor(rect.height));
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const off = document.createElement('canvas');
@@ -58,41 +58,54 @@
       off.height = height;
       const octx = off.getContext('2d');
 
-      const fontSize = Math.min(width * 0.148, 82);
-      octx.font = `700 ${fontSize}px "Bricolage Grotesque", system-ui, sans-serif`;
-      octx.textBaseline = 'middle';
-
       const first = 'Dhruv ';
       const second = 'Kumar';
+      const fullText = first + second;
+
+      // Dynamically fit font size so "Dhruv Kumar" never clips on any screen width
+      let fontSize = Math.min(width * 0.145, 78);
+      octx.font = `500 ${fontSize}px "Bricolage Grotesque", system-ui, sans-serif`;
+      let totalW = octx.measureText(fullText).width;
+      const maxTextW = width - 8;
+      if (totalW > maxTextW) {
+        fontSize = Math.floor(fontSize * (maxTextW / totalW));
+        octx.font = `500 ${fontSize}px "Bricolage Grotesque", system-ui, sans-serif`;
+        totalW = octx.measureText(fullText).width;
+      }
+
+      octx.textBaseline = 'middle';
+      const isSmallScreen = window.innerWidth <= 600;
+      const startX = isSmallScreen ? Math.max(2, Math.floor((width - totalW) / 2)) : 2;
+      const centerY = Math.floor(height * 0.52);
       const firstW = octx.measureText(first).width;
 
       octx.fillStyle = '#0f172a';
-      octx.fillText(first, 2, height * 0.52);
+      octx.fillText(first, startX, centerY);
 
       octx.fillStyle = '#2563eb';
-      octx.fillText(second, 2 + firstW, height * 0.52);
+      octx.fillText(second, startX + firstW, centerY);
 
       const img = octx.getImageData(0, 0, width, height).data;
-      const step = width < 420 ? 2 : 2.5;
+      // Integer grid step & proportional dot radius for a crisp, uniform dot-matrix look
+      const step = fontSize >= 60 ? 4 : 3;
+      const dotRadius = step === 4 ? 1.32 : 1.02;
       const nextParticles = [];
 
       for (let y = 0; y < height; y += step) {
         for (let x = 0; x < width; x += step) {
-          const px = Math.floor(x);
-          const py = Math.floor(y);
-          const idx = (py * width + px) * 4;
+          const idx = (y * width + x) * 4;
           const alpha = img[idx + 3];
-          if (alpha > 128) {
+          if (alpha > 115) {
             const b = img[idx + 2];
             const color = b > 140 ? '#2563eb' : '#0f172a';
             nextParticles.push({
               ox: x,
               oy: y,
-              x: x + (Math.random() - 0.5) * 2,
-              y: y + (Math.random() - 0.5) * 2,
+              x,
+              y,
               vx: 0,
               vy: 0,
-              size: 0.92 + Math.random() * 0.28,
+              size: dotRadius,
               color,
             });
           }
@@ -127,13 +140,22 @@
           }
         }
 
-        // Crisp spring return
-        p.vx += (p.ox - p.x) * 0.11;
-        p.vy += (p.oy - p.y) * 0.11;
+        // Spring return & snap cleanly to exact grid coordinate when settled
+        p.vx += (p.ox - p.x) * 0.12;
+        p.vy += (p.oy - p.y) * 0.12;
         p.vx *= 0.82;
         p.vy *= 0.82;
         p.x += p.vx;
         p.y += p.vy;
+
+        if (Math.abs(p.ox - p.x) < 0.04 && Math.abs(p.vx) < 0.04) {
+          p.x = p.ox;
+          p.vx = 0;
+        }
+        if (Math.abs(p.oy - p.y) < 0.04 && Math.abs(p.vy) < 0.04) {
+          p.y = p.oy;
+          p.vy = 0;
+        }
 
         ctx.fillStyle = p.color;
         ctx.beginPath();
@@ -153,6 +175,18 @@
     canvas.addEventListener('pointerleave', () => {
       pointer.active = false;
     });
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (!e.touches || !e.touches[0]) return;
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = e.touches[0].clientX - rect.left;
+      pointer.y = e.touches[0].clientY - rect.top;
+      pointer.active = true;
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => {
+      pointer.active = false;
+    }, { passive: true });
 
     if (scatterBtn) {
       scatterBtn.addEventListener('click', scatterParticles);
